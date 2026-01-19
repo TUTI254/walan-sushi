@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+//////////////////////////////////////
+// ENUMS
+//////////////////////////////////////
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum OrderType {
+  DINE_IN
+  TAKE_AWAY
+  DELIVERY
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  MPESA
+  CARD
+}
+
+enum Unit {
+  G
+  ML
+  PCS
+}
+
+//////////////////////////////////////
+// USERS & STAFF
+//////////////////////////////////////
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String?  @unique
+  password  String
+  role      Role
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shifts    Shift[]
+  orders    Order[]
+}
+
+//////////////////////////////////////
+// MENU
+//////////////////////////////////////
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String
+  products  Product[]
+}
+
+model Product {
+  id          String     @id @default(uuid())
+  name        String
+  description String?
+  price       Float
+  imageUrl    String?
+  categoryId  String
+  category    Category   @relation(fields: [categoryId], references: [id])
+
+  portionSize Int        // 8 or 12 pcs
+  isActive    Boolean    @default(true)
+
+  recipes     Recipe[]
+  modifiers   ProductModifier[]
+  orderItems  OrderItem[]
+
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Modifier {
+  id        String   @id @default(uuid())
+  name      String
+  price     Float
+
+  productModifiers ProductModifier[]
+
+  orderItemModifiers OrderItemModifier[]
+}
+
+model ProductModifier {
+  id         String   @id @default(uuid())
+  productId  String
+  modifierId String
+
+  product    Product  @relation(fields: [productId], references: [id])
+  modifier   Modifier @relation(fields: [modifierId], references: [id])
+}
+
+//////////////////////////////////////
+// INVENTORY & RECIPES (BOM)
+//////////////////////////////////////
+
+model Ingredient {
+  id          String   @id @default(uuid())
+  name        String
+  unit        Unit
+  stock       Float
+  minStock    Float
+  costPerUnit Float
+
+  recipes     Recipe[]
+  logs        InventoryLog[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Recipe {
+  id           String      @id @default(uuid())
+  productId    String
+  ingredientId String
+  quantity     Float
+
+  product      Product    @relation(fields: [productId], references: [id])
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+}
+
+model InventoryLog {
+  id           String      @id @default(uuid())
+  ingredientId String
+  change       Float       // negative = used, positive = added
+  reason       String
+  createdAt    DateTime    @default(now())
+
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+}
+
+//////////////////////////////////////
+// ORDERS
+//////////////////////////////////////
+
+model Order {
+  id          String       @id @default(uuid())
+  orderNumber Int          @unique
+  type        OrderType
+  status      OrderStatus @default(PENDING)
+  total       Float
+  notes       String?
+
+  customerName  String?
+  customerPhone String?
+  address       String?
+
+  userId      String?
+  user        User?        @relation(fields: [userId], references: [id])
+
+  orderItems  OrderItem[]
+  payment     Payment?
+  delivery    Delivery?
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model OrderItem {
+  id        String   @id @default(uuid())
+  orderId  String
+  productId String
+  quantity Int
+  price    Float
+
+  order    Order    @relation(fields: [orderId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+
+  modifiers OrderItemModifier[]
+}
+
+model OrderItemModifier {
+  id          String   @id @default(uuid())
+  orderItemId String
+  modifierId  String
+
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id])
+  modifier    Modifier  @relation(fields: [modifierId], references: [id])
+}
+
+//////////////////////////////////////
+// PAYMENTS
+//////////////////////////////////////
+
+model Payment {
+  id        String        @id @default(uuid())
+  orderId  String        @unique
+  method   PaymentMethod
+  amount   Float
+  status   String
+  createdAt DateTime     @default(now())
+
+  order    Order         @relation(fields: [orderId], references: [id])
+  mpesa    MpesaPayment?
+}
+
+model MpesaPayment {
+  id              String   @id @default(uuid())
+  paymentId       String   @unique
+  checkoutRequest String
+  receiptNumber   String?
+  phone           String
+  status          String
+
+  payment         Payment  @relation(fields: [paymentId], references: [id])
+}
+
+//////////////////////////////////////
+// DELIVERY
+//////////////////////////////////////
+
+model Delivery {
+  id        String   @id @default(uuid())
+  orderId  String   @unique
+  rider    String?
+  status   String
+  updatedAt DateTime @updatedAt
+
+  order    Order    @relation(fields: [orderId], references: [id])
+}
+
+//////////////////////////////////////
+// SHIFTS
+//////////////////////////////////////
+
+model Shift {
+  id           String   @id @default(uuid())
+  userId       String
+  openingCash  Float
+  closingCash  Float?
+  expectedCash Float?
+  startedAt    DateTime @default(now())
+  endedAt      DateTime?
+
+  user         User     @relation(fields: [userId], references: [id])
+}
